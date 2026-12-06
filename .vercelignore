@@ -1,5 +1,6 @@
-models/
-scripts/
-DOC/
-train.ipynb
-studio/*.py
+/models/
+/scripts/
+/DOC/
+/presentation/
+/train.ipynb
+/studio/*.py
