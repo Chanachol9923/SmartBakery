@@ -87,7 +87,7 @@ function session(model) {
       ort.env.wasm.wasmPaths = ORT;
       ort.env.wasm.numThreads = self.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 1) : 1;
       const b = await B();
-      const s = await ort.InferenceSession.create(b.models[model].onnx, { executionProviders: ['wasm'] });
+      const s = await ort.InferenceSession.create(b.models[model].onnx + '?v=2', { executionProviders: ['wasm'] });  // ?v bumps past cached 404s
       return { ort, s };
     })();
     sessions[model].catch(() => { delete sessions[model]; });
