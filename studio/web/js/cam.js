@@ -1,14 +1,14 @@
 // Grad-CAM overlay, shared by every page that shows predictions.
 // One global switch (remembered per browser) + opacity; each page puts a
 // camButton() where it fits and repaints on the 'cam' event.
-import { api, emit, on, icon, esc, sizeCanvas, fitSize, drawDetections, S, toast } from './core.js';
+import { api, emit, on, icon, esc, sizeCanvas, fitSize, drawDetections, S, toast, isStatic } from './core.js';
 
 const KEY = 'studio-cam';
 let st = { on: false, alpha: 0.6 };
 try { Object.assign(st, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* ignore */ }
 
 export const cam = {
-  get on() { return !!st.on; },
+  get on() { return !!st.on && !isStatic(); },
   get alpha() { return st.alpha; },
   set(patch) {
     Object.assign(st, patch);
@@ -21,6 +21,7 @@ export const cam = {
 
 // The switch. Put it anywhere; wireCam() (or the document listener below) makes it work.
 export function camButton(cls = 'sm') {
+  if (isStatic()) return `<button type="button" class="btn ${cls}" disabled title="Grad-CAM ต้องใช้เครื่อง host">${icon('lock')}<span class="lbl-t">Grad-CAM</span></button>`;
   return `<span class="cam-ctl"><button type="button" class="btn ${cls} cam-tg ${st.on ? 'on' : ''}" data-cam-toggle aria-pressed="${st.on}"
       title="Grad-CAM: ระบายสีส่วนของภาพที่ทำให้โมเดลตัดสินใจ · แดง = มีผลมาก">${icon('target')}<span class="lbl-t">Grad-CAM</span></button>
     <input type="range" class="cam-alpha" data-cam-alpha min="0.15" max="0.95" step="0.05" value="${st.alpha}" ${st.on ? '' : 'hidden'} aria-label="ความเข้มของ Grad-CAM" title="ความเข้ม"></span>`;

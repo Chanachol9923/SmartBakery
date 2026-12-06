@@ -1,6 +1,6 @@
 // Settings: store, prices, detection, dataset split, phone access, machine.
 // Every field saves itself a moment after it changes.
-import { $, $$, api, S, esc, icon, fmt, toast, PAL } from '../core.js';
+import { $, $$, api, S, esc, icon, fmt, toast, PAL, isStatic } from '../core.js';
 import { hostCard } from '../host.js';
 
 export default async function settings(view, params, { setTitle }) {
@@ -8,6 +8,7 @@ export default async function settings(view, params, { setTitle }) {
   const [sys] = await Promise.all([api('/api/system'), S.load()]);
   const s = S.settings;
   const conn = location.origin;
+  const ON = isStatic();
 
   view.innerHTML = `
   <div class="grid g-side">
@@ -25,7 +26,7 @@ export default async function settings(view, params, { setTitle }) {
       <div class="card"><div class="card-h"><h3>${icon('target')} การตรวจจับ</h3></div><div class="card-b stack" style="gap:16px">
         <div class="field"><label for="model">โมเดลที่ใช้งาน</label>
           <select class="input" id="model">${S.models.map(m => `<option ${m === s.active_model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select>
-          <span class="hint">เทียบความแม่นของแต่ละโมเดลได้ที่ <a href="#/compare">หน้าเปรียบเทียบ</a></span></div>
+          <span class="hint">${ON ? 'เวอร์ชันออนไลน์มี 2 โมเดล รันในเบราว์เซอร์' : 'เทียบความแม่นของแต่ละโมเดลได้ที่ <a href="#/compare">หน้าเปรียบเทียบ</a>'}</span></div>
         <div class="field"><label>ความมั่นใจขั้นต่ำ (conf) <b class="tnum" id="confV">${s.conf}</b></label>
           <input type="range" id="conf" min="0.05" max="0.95" step="0.05" value="${s.conf}">
           <span class="hint">ต่ำ = เห็นมากขึ้นแต่นับเกินง่าย · สูง = มั่นใจกว่าแต่อาจนับขาด · แนะนำ 0.4–0.6</span></div>
@@ -38,14 +39,20 @@ export default async function settings(view, params, { setTitle }) {
           <label class="switch"><input type="checkbox" id="sound" ${s.sound ? 'checked' : ''}><span></span></label></div>
       </div></div>
 
-      <div class="card"><div class="card-h"><h3>${icon('db')} แบ่งชุดข้อมูลอัตโนมัติ</h3><span class="sub">ใช้ตอนจัดรูปจาก inbox แบบ "สุ่มตามสัดส่วน"</span></div><div class="card-b">
+      ${ON ? '' : `<div class="card"><div class="card-h"><h3>${icon('db')} แบ่งชุดข้อมูลอัตโนมัติ</h3><span class="sub">ใช้ตอนจัดรูปจาก inbox แบบ "สุ่มตามสัดส่วน"</span></div><div class="card-b">
         <div class="grid g3" style="gap:10px">
           ${['train', 'val', 'test'].map((k, i) => `<div class="field"><label>${k}</label><div class="input-group"><input class="input tnum" data-split="${i}" inputmode="numeric" value="${s.split_ratio[i]}"><span>%</span></div></div>`).join('')}
         </div><div class="hint xs muted" style="margin-top:6px">รวมต้องได้ 100 · train อย่างน้อย 50%</div>
-      </div></div>
+      </div></div>`}
     </div>
 
     <div class="stack sticky" style="gap:16px">
+      ${ON ? `<div class="card"><div class="card-h"><h3>${icon('lock')} เวอร์ชันออนไลน์</h3></div><div class="card-b stack" style="gap:8px">
+        <p class="small t2" style="margin:0">ใช้ได้แค่หน้าร้าน โมเดลรันในเบราว์เซอร์ ราคา การตั้งค่า และยอดขายเก็บไว้ในเบราว์เซอร์นี้เท่านั้น</p>
+        <p class="small t2" style="margin:0">เทรนโมเดล ชุดข้อมูล ตีกล่อง เปรียบเทียบโมเดล และ Grad-CAM ต้องรันบนเครื่อง host:</p>
+        <code class="small">python studio/server.py</code>
+        <a class="small" href="https://github.com/Chanachol9923/SmartBakery" target="_blank" rel="noopener">github.com/Chanachol9923/SmartBakery</a>
+      </div></div>` : `
       <div class="card"><div class="card-h"><h3>${icon('wifi')} ใช้งานจากมือถือ</h3></div><div class="card-b stack" style="gap:10px">
         ${S.lan.length ? `<p class="small t2" style="margin:0">เปิดลิงก์นี้บนมือถือที่ต่อ Wi-Fi เดียวกัน (มีรหัสในลิงก์ อย่าแชร์ออกนอกวง)</p>
           ${S.lan.map(u => `<div class="row"><code class="small grow" style="word-break:break-all">${esc(u)}</code><button class="icon-btn sm" data-copy="${esc(u)}" title="คัดลอก">${icon('copy')}</button></div>`).join('')}
@@ -57,7 +64,7 @@ export default async function settings(view, params, { setTitle }) {
         <div class="note">${icon('camera')}<span class="small">มือถือผ่าน Wi-Fi ใช้ "ถ่ายรูป" ได้ แต่ "กล้องสด" เปิดได้เฉพาะบนเครื่องนี้ (เบราว์เซอร์อนุญาตกล้องสดเฉพาะ https หรือ localhost)</span></div>
       </div></div>
       <div class="card"><div class="card-h"><h3>${icon('cpu')} เครื่องที่รัน server</h3></div><div class="card-b">${hostCard(sys.host)}
-        <div class="xs muted" style="margin-top:10px;word-break:break-all">โฟลเดอร์โปรเจกต์: ${esc(sys.host.root)}</div></div></div>
+        <div class="xs muted" style="margin-top:10px;word-break:break-all">โฟลเดอร์โปรเจกต์: ${esc(sys.host.root)}</div></div></div>`}
     </div>
   </div>`;
 

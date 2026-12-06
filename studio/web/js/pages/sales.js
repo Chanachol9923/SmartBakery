@@ -1,6 +1,6 @@
 // Sales: revenue, orders, best sellers, busy hours, and how often the cashier
 // had to correct the model - the real-world accuracy figure.
-import { $, $$, api, S, esc, icon, fmt, toast, confirmBox, download, PAL } from '../core.js';
+import { $, $$, api, S, esc, icon, fmt, toast, confirmBox, download, PAL, isStatic } from '../core.js';
 import { barChart, hbars } from '../charts.js';
 
 const PAY = { cash: 'เงินสด', qr: 'QR', card: 'บัตร' };
@@ -10,7 +10,14 @@ export default async function sales(view, params, { setTitle, setActions }) {
   let days = +(params.days || 7), demo = true;
   const stops = [];
 
-  setActions(`<a class="btn sm" href="/api/sales/export.csv" download>${icon('download')}<span class="lbl-t">ส่งออก CSV</span></a>`);
+  setActions(`<a class="btn sm" href="/api/sales/export.csv" download id="bCsv">${icon('download')}<span class="lbl-t">ส่งออก CSV</span></a>`);
+  if (isStatic()) $('#bCsv').onclick = async e => {
+    e.preventDefault();
+    const { salesCsv } = await import('../static.js');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([await salesCsv()], { type: 'text/csv' }));
+    a.download = 'sales.csv'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
 
   async function load() {
     stops.splice(0).forEach(f => f());

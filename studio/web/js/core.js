@@ -10,7 +10,22 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 /* ---------------------------------------------------------------- api */
 
+// Online mode (e.g. Vercel): no Python server, so /api/state is not JSON. Then the
+// storefront API is answered in the browser by static.js.
+let STATIC = null;
+export const isStatic = () => STATIC === true;
+async function detectStatic() {
+  if (STATIC === null) {
+    try {
+      const r = await fetch('/api/state');
+      STATIC = !(r.headers.get('content-type') || '').includes('json') && r.status !== 401 && r.status !== 403;
+    } catch (e) { STATIC = true; }
+  }
+  return STATIC;
+}
+
 export async function api(path, opts = {}) {
+  if (await detectStatic()) return (await import('./static.js')).staticApi(path, opts);
   const init = { method: opts.method || (opts.json !== undefined || opts.body ? 'POST' : 'GET'), headers: {} };
   // An empty {} is sent as no body at all: a handler that never reads its body
   // would leave those bytes on the keep-alive connection for the next request.
@@ -126,6 +141,7 @@ const I = {
   arrowL: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
   chevD: '<path d="m6 9 6 6 6-6"/>',
   chevR: '<path d="m9 6 6 6-6 6"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   power: '<path d="M12 3v8"/><path d="M6.6 6.6a8 8 0 1 0 10.8 0"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   gpu: '<rect x="2" y="7" width="20" height="10" rx="2"/><circle cx="8" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><path d="M6 17v3M10 17v3"/>',

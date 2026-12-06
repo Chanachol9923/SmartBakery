@@ -1,5 +1,5 @@
 // App shell: navigation, hash router, theme, and the live host/job footer.
-import { $, $$, api, S, on, emit, esc, icon, fmt, cart, toast } from './core.js';
+import { $, $$, api, S, on, emit, esc, icon, fmt, cart, toast, isStatic } from './core.js';
 import { initPrep, prepRoute, currentDs } from './prep.js';
 
 // Five places, one job each. Pages that are steps of the same job share a menu
@@ -15,6 +15,33 @@ const NAV = [
   { r: 'settings', label: 'ตั้งค่า', ic: 'sliders' },
 ];
 const sectionOf = r => NAV.find(n => n.r === r || n.routes?.includes(r));
+
+// Pages that need the Python server on the host machine (GPU, dataset folders).
+const HOST_ONLY = { data: 'ชุดข้อมูล', label: 'ตีกล่อง & ตรวจ', train: 'เทรนโมเดล', compare: 'ผล & เปรียบเทียบ', model: 'รายละเอียดโมเดล' };
+const locked = n => isStatic() && [n.r, ...(n.routes || [])].some(r => HOST_ONLY[r]);
+function hostOnlyPage(page, r) {
+  setTitle(HOST_ONLY[r], 'ต้องใช้เครื่อง host');
+  page.innerHTML = `<div class="card" style="max-width:720px;margin:12px auto"><div class="card-b stack" style="gap:14px">
+    <div class="row" style="gap:10px">${icon('lock')}<b style="font-size:17px">หน้านี้ใช้ได้เฉพาะบนเครื่อง host</b></div>
+    <p class="t2" style="margin:0">เว็บนี้เป็นเวอร์ชันออนไลน์ (Vercel) ไม่มี server Python และ GPU จึงเปิดได้แค่หน้าร้าน คือ ขาย, ยอดขาย และตั้งค่า
+      โมเดลรันในเบราว์เซอร์ของคุณเอง</p>
+    <div><b class="small">ที่ทำไม่ได้บนเว็บนี้</b>
+      <ul class="small t2" style="margin:6px 0 0;padding-left:20px;line-height:1.8">
+        <li>เทรนโมเดล (ต้องใช้ GPU และ PyTorch)</li>
+        <li>จัดการชุดข้อมูล อัปโหลดรูป ตีกล่องด้วย AI และตรวจ label</li>
+        <li>ประเมินและเปรียบเทียบโมเดล ดูกราฟการเทรน</li>
+        <li>Grad-CAM</li>
+        <li>ยอดขายเก็บไว้ในเบราว์เซอร์นี้เท่านั้น ไม่แชร์ข้ามเครื่อง</li>
+      </ul></div>
+    <div><b class="small">ใช้ครบทุกหน้า: รันบนคอมของคุณ</b>
+      <pre class="small" style="margin:6px 0 0;padding:10px 12px;border-radius:8px;background:var(--bg2, rgba(0,0,0,.05));overflow:auto">git clone https://github.com/Chanachol9923/SmartBakery.git
+cd SmartBakery
+pip install ultralytics
+python studio/server.py</pre>
+      <p class="xs muted" style="margin:6px 0 0">แล้วเปิด http://127.0.0.1:8740/ · ถ้ามีการ์ดจอ NVIDIA ให้ติดตั้ง PyTorch แบบ CUDA ก่อน</p></div>
+    <div><a class="btn pri" href="#/scan">${icon('scan')} ไปหน้าขาย</a></div>
+  </div></div>`;
+}
 
 // tabs under the page title: [href, label, icon, is-on(route, params), badge]
 const SUB = {
@@ -66,7 +93,8 @@ let current = '';
 function renderNav() {
   $('#navLinks').innerHTML = NAV.map(n => n.group
     ? `<div class="nav-group">${esc(n.group)}</div>`
-    : `<a class="nav-link ${sectionOf(current) === n ? 'on' : ''}" href="#/${n.r}">${icon(n.ic)}<span>${esc(n.label)}</span>` +
+    : `<a class="nav-link ${sectionOf(current) === n ? 'on' : ''}" href="#/${n.r}" ${locked(n) ? 'title="ต้องใช้เครื่อง host"' : ''}>${icon(n.ic)}<span>${esc(n.label)}</span>` +
+      (locked(n) ? `<span class="xs muted" style="margin-left:auto;display:inline-flex">${icon('lock')}</span>` : '') +
       (n.badge && n.badge() ? `<span class="badge ${n.r === 'train' ? 'good' : 'accent'}">${n.badge()}</span>` : '') + '</a>').join('');
   $('#tabbar').innerHTML = NAV.filter(n => n.tab).map(n =>
     `<a href="#/${n.r}" class="${sectionOf(current) === n ? 'on' : ''}">${icon(n.ic)}<span>${esc(n.label)}</span>` +
@@ -108,6 +136,7 @@ async function route() {
   page.innerHTML = '<div class="grid g3" style="margin-top:12px"><div class="skel" style="height:110px"></div><div class="skel" style="height:110px"></div><div class="skel" style="height:110px"></div></div>';
   $('#view').replaceChildren(page);
   setActions('');
+  if (isStatic() && HOST_ONLY[r]) { page.innerHTML = ''; hostOnlyPage(page, r); return; }
   try {
     const mod = await PAGES[r]();
     if (my !== seq) return;
@@ -133,6 +162,11 @@ function theme() {
 
 async function pollSystem() {
   if (document.hidden) return;
+  if (isStatic()) {
+    $('#navFoot').innerHTML = `<div class="hostmini"><div class="row" style="gap:6px">${icon('cpu')}<b>เวอร์ชันออนไลน์</b></div>
+      <div class="xs muted">โมเดลรันในเบราว์เซอร์ · เทรน/ชุดข้อมูลต้องใช้เครื่อง host</div></div>`;
+    return;
+  }
   try {
     const d = await api('/api/system');
     const h = d.host, g = h.gpu, gl = h.gpu_live;
@@ -210,7 +244,7 @@ async function boot() {
   window.addEventListener('scroll', () => $('#top').classList.toggle('scrolled', scrollY > 4), { passive: true });
   await route();
   pollSystem();
-  setInterval(pollSystem, 3000);
+  if (!isStatic()) setInterval(pollSystem, 3000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pollSystem(); });
 }
 
