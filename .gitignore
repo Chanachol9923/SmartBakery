@@ -1,0 +1,19 @@
+# local data, secrets and big files
+studio_data/
+datasets/
+runs/
+_trash/
+**/_trash/
+archive/
+1yamazaki/
+1yamazaki - Copy for testing/
+.tokenwise/
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+yolo26n.pt
+models/unuse/
+
+# course files and report (submitted separately)
+DOC/*
+!DOC/Model_Details.md

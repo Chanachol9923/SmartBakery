@@ -1,0 +1,523 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13151a">
+<title>Bakery Checkout</title>
+<style>
+  :root{
+    --bg:#13151a; --panel:#1c1f27; --line:#2c313d; --fg:#e8eaf0;
+    --muted:#9aa3b2; --accent:#4f9cf9; --ok:#2ea86a; --warn:#f2b705; --danger:#e4572e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:"Leelawadee UI","Noto Sans Thai",Segoe UI,system-ui,sans-serif;
+       background:var(--bg);color:var(--fg);overflow:hidden;
+       height:100vh;height:100dvh;display:grid;grid-template-columns:minmax(0,1fr) 360px}
+  button,select,input{font:inherit;color:var(--fg)}
+  button,select{border:1px solid var(--line);background:#262b36;padding:8px 12px;border-radius:10px;
+         cursor:pointer;font-size:14px;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  button:hover{background:#313846}
+  button:active{filter:brightness(1.15)}
+  button.pri{background:var(--accent);border-color:var(--accent);color:#06101f;font-weight:600}
+  button.go{background:var(--ok);border-color:var(--ok);color:#03140b;font-weight:700}
+  button.on{background:var(--danger);border-color:var(--danger);color:#fff}
+  button:disabled{opacity:.35;cursor:default;filter:none}
+  input[type=file]{display:none}
+
+  /* ---------- photo ---------- */
+  #view{display:flex;flex-direction:column;min-width:0;min-height:0}
+  #stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;
+         align-items:center;justify-content:center;background:#0d0f13}
+  #wrap{position:relative;line-height:0}
+  #photo,#video{display:block;max-width:100%;max-height:100%}
+  #video{display:none}
+  #ov{position:absolute;left:0;top:0;pointer-events:none}
+  #empty{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+         justify-content:center;gap:14px;color:var(--muted);text-align:center;padding:20px;font-size:15px}
+  #empty b{color:var(--fg);font-size:18px}
+  #stage.drag{outline:3px dashed var(--accent);outline-offset:-10px}
+  #busy{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:#000a;
+        padding:6px 14px;border-radius:999px;font-size:13px;display:none}
+  #busy.show{display:block}
+  #actions{display:flex;gap:8px;padding:10px;background:var(--panel);border-top:1px solid var(--line);flex:none}
+  #actions button{flex:1;height:48px;font-size:15px}
+
+  /* ---------- receipt ---------- */
+  #side{display:flex;flex-direction:column;min-height:0;background:var(--panel);border-left:1px solid var(--line)}
+  #sideHead{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+  #sideHead b{flex:1;font-size:15px}
+  #btnSettings{padding:6px 10px}
+  #lines{flex:1;overflow:auto;padding:4px 0;overscroll-behavior:contain}
+  .ln{display:grid;grid-template-columns:12px minmax(0,1fr) auto auto;gap:10px;align-items:center;
+      padding:9px 14px;border-bottom:1px solid #22262f}
+  .ln .sw{width:12px;height:12px;border-radius:3px}
+  .ln .nm div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+  .ln .sub{font-size:11.5px;color:var(--muted)}
+  .ln .sub.fix{color:var(--warn)}
+  .qty{display:flex;align-items:center;gap:4px}
+  .qty button{width:32px;height:32px;padding:0;border-radius:8px;font-size:17px;line-height:1}
+  .qty b{min-width:22px;text-align:center;font-variant-numeric:tabular-nums}
+  .ln .amt{min-width:62px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+  #none{color:var(--muted);font-size:14px;padding:18px 14px;line-height:1.6}
+  #addRow{padding:8px 14px}
+  #addRow select{width:100%;font-size:13px;color:var(--muted)}
+  #foot{border-top:1px solid var(--line);padding:12px 14px calc(12px + env(safe-area-inset-bottom))}
+  #sum{display:flex;align-items:baseline;justify-content:space-between}
+  #sum span{color:var(--muted);font-size:14px}
+  #grand{font-size:32px;font-weight:700;font-variant-numeric:tabular-nums}
+  #stats{font-size:11.5px;color:var(--muted);margin:2px 0 10px}
+  #warn{font-size:12.5px;color:var(--warn);margin-bottom:8px}
+  #warn:empty{display:none}
+  #err{color:#ffb4a3;font-size:13px;margin-bottom:8px}
+  #err:empty{display:none}
+  #pay{width:100%;height:52px;font-size:17px}
+
+  /* ---------- overlays ---------- */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:40;display:none;
+         align-items:center;justify-content:center;padding:16px}
+  .modal.show{display:flex}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;width:min(460px,100%);
+        max-height:100%;display:flex;flex-direction:column;overflow:hidden}
+  .card h2{margin:0;padding:14px 16px;font-size:17px;border-bottom:1px solid var(--line);display:flex;align-items:center}
+  .card h2 span{flex:1}
+  .card .body{overflow:auto;padding:6px 16px 14px}
+  .card .btns{display:flex;gap:8px;padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+  .card .btns button{flex:1;height:46px;font-size:15px}
+  h4{margin:14px 0 6px;font-size:12px;color:var(--muted);font-weight:500}
+  .pr{display:grid;grid-template-columns:12px minmax(0,1fr) 110px;gap:10px;align-items:center;padding:6px 0}
+  .pr .sw{width:12px;height:12px;border-radius:3px}
+  .pr .en{font-size:11px;color:var(--muted)}
+  .money{display:flex;align-items:center;border:1px solid var(--line);border-radius:10px;background:#11131a;padding:0 10px}
+  .money input{width:100%;border:0;background:transparent;padding:9px 0;font-size:16px;text-align:right;outline:none}
+  .money:focus-within{border-color:var(--accent)}
+  .money span{color:var(--muted);margin-left:6px}
+  label.sl{display:flex;justify-content:space-between;font-size:13px;margin-top:8px}
+  input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+  select.full{width:100%;font-size:16px}
+  .hint{font-size:11.5px;color:var(--muted);line-height:1.5}
+
+  /* receipt slip */
+  #slip{background:#fbfaf6;color:#1b1b1b;font-family:"Leelawadee UI","Noto Sans Thai",Consolas,monospace;
+        margin:12px 16px;padding:16px;border-radius:6px;font-size:14px}
+  #slip .c{text-align:center}
+  #slip hr{border:0;border-top:1px dashed #999;margin:10px 0}
+  #slip .r{display:flex;justify-content:space-between;gap:10px;margin:3px 0}
+  #slip .r span:first-child{flex:1}
+  #slip .big{font-size:20px;font-weight:700}
+  #slip .m{color:#666;font-size:12px}
+
+  /* ---------- phone ---------- */
+  @media (max-width: 799px){
+    body{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,52fr) minmax(0,48fr)}
+    #side{border-left:0;border-top:1px solid var(--line)}
+    #actions{padding:8px}
+    #actions button{height:44px;font-size:14px;padding:0 4px}
+    #sideHead{padding:6px 12px}
+    .ln{padding:7px 12px}
+    #foot{padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+    #grand{font-size:26px}
+    #stats{margin-bottom:6px}
+    #pay{height:48px}
+    .modal{padding:0;align-items:flex-end}
+    .card{border-radius:16px 16px 0 0;max-height:92%}
+  }
+</style>
+</head>
+<body>
+  <section id="view">
+    <div id="stage">
+      <div id="wrap"><img id="photo" alt=""><video id="video" playsinline muted></video><canvas id="ov"></canvas></div>
+      <div id="empty">
+        <b>วางถาดขนมแล้วถ่ายรูป</b>
+        <span>กด <b>ถ่ายรูป</b> หรือ <b>อัปโหลด</b> ด้านล่าง<br>บนคอมลากไฟล์มาวาง หรือ Ctrl+V ก็ได้</span>
+      </div>
+      <div id="busy">กำลังตรวจ…</div>
+    </div>
+    <div id="actions">
+      <button class="pri" id="btnShot">📷 ถ่ายรูป</button>
+      <button id="btnUpload">🖼️ อัปโหลด</button>
+      <button id="btnLive">🎥 กล้องสด</button>
+      <button id="btnSample">🎲 ภาพสุ่ม</button>
+    </div>
+    <input type="file" id="fShot" accept="image/*" capture="environment">
+    <input type="file" id="fUpload" accept="image/*">
+  </section>
+
+  <aside id="side">
+    <div id="sideHead"><b>รายการ</b><button id="btnSettings">⚙️ ตั้งค่า / ราคา</button></div>
+    <div id="lines"><div id="none">ยังไม่มีสินค้า — ถ่ายรูปถาดก่อน</div></div>
+    <div id="addRow"><select id="add"></select></div>
+    <div id="foot">
+      <div id="sum"><span id="itemsN">0 ชิ้น</span><span id="grand">฿0</span></div>
+      <div id="stats"></div>
+      <div id="warn"></div>
+      <div id="err"></div>
+      <button class="go" id="pay" disabled>ชำระเงิน</button>
+    </div>
+  </aside>
+
+  <!-- settings -->
+  <div class="modal" id="mSettings">
+    <div class="card">
+      <h2><span>ตั้งค่า</span></h2>
+      <div class="body">
+        <h4>ราคาต่อชิ้น (บาท) — บันทึกที่เครื่องเซิร์ฟเวอร์ ทุกเครื่องเห็นเหมือนกัน</h4>
+        <div id="priceRows"></div>
+        <h4>โมเดล</h4>
+        <select id="model" class="full"></select>
+        <label class="sl"><span>ความมั่นใจขั้นต่ำ (conf)</span><b id="confV"></b></label>
+        <input type="range" id="conf" min="0.05" max="0.95" step="0.05" value="0.5">
+        <div class="hint">ต่ำ = นับเกิน · สูง = นับขาด</div>
+        <label class="sl"><span>ตัดกรอบซ้อน (iou)</span><b id="iouV"></b></label>
+        <input type="range" id="iou" min="0.2" max="0.9" step="0.05" value="0.5">
+        <div class="hint">ต่ำ = ตัดกรอบที่ทับกันมากขึ้น ช่วยตอนขนมวางชิดกัน</div>
+      </div>
+      <div class="btns"><button id="setCancel">ยกเลิก</button><button class="pri" id="setSave">บันทึก</button></div>
+    </div>
+  </div>
+
+  <!-- payment receipt -->
+  <div class="modal" id="mPaid">
+    <div class="card">
+      <h2><span>✓ ชำระเงินเรียบร้อย</span></h2>
+      <div class="body" style="padding:0"><div id="slip"></div></div>
+      <div class="btns"><button class="pri" id="nextCustomer">ลูกค้าคนถัดไป</button></div>
+    </div>
+  </div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const COLORS = ["#e6194b","#3cb44b","#ffe119","#4363d8","#f58231","#911eb4","#46f0f0","#f032e6","#bcf60c","#fabebe"];
+const MAX_SIDE = 1600;          // phones shoot 4000px+; the model looks at 640 anyway
+const baht = v => "฿" + v.toLocaleString("th-TH", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+let META = null, PRICES = {}, result = null, lastBlob = null, lastSample = "", live = null;
+let adj = [];                   // cashier's +/- per class, on top of what the model counted
+let orderNo = 1;
+try { orderNo = +localStorage.getItem("orderNo") || 1; } catch (e) {}
+
+function api(path, params = {}) {
+  const q = new URLSearchParams(params);
+  if (TOKEN) q.set("t", TOKEN);
+  return path + "?" + q;
+}
+
+/* ---------- setup ---------- */
+async function init() {
+  META = await (await fetch(api("/api/meta"))).json();
+  PRICES = META.prices;
+  adj = new Array(META.names.length).fill(0);
+  $("model").innerHTML = META.models.map(m => `<option>${m}</option>`).join("");
+  $("add").innerHTML = `<option value="">＋ เพิ่มสินค้าที่ระบบไม่เห็น…</option>` +
+    META.names.map((n, i) => `<option value="${i}">${META.thai[i]}</option>`).join("");
+  // live video needs https or localhost; over plain LAN http the camera app still works
+  if (!navigator.mediaDevices || !window.isSecureContext) $("btnLive").style.display = "none";
+  syncLabels();
+  render();
+}
+
+function syncLabels() {
+  $("confV").textContent = (+$("conf").value).toFixed(2);
+  $("iouV").textContent = (+$("iou").value).toFixed(2);
+}
+
+/* ---------- getting an image ---------- */
+// Re-encode through a canvas: applies the EXIF rotation, shrinks big phone
+// photos so the upload is quick, and gives us exactly what we display.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const s = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+  const c = document.createElement("canvas");
+  c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s);
+  c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+  bmp.close && bmp.close();
+  return new Promise(res => c.toBlob(res, "image/jpeg", 0.9));
+}
+
+function newTray() { adj.fill(0); }
+
+async function useFile(file) {
+  if (!file || !file.type.startsWith("image/")) return;
+  stopLive();
+  try { lastBlob = await shrink(file); }
+  catch (e) { lastBlob = file; }           // very old browser: send as-is, server fixes rotation
+  lastSample = "";
+  newTray();
+  showPhoto(URL.createObjectURL(lastBlob));
+  run();
+}
+
+function useSample() {
+  stopLive();
+  const s = META.samples[Math.floor(Math.random() * META.samples.length)];
+  lastSample = s; lastBlob = null;
+  newTray();
+  showPhoto(api("/sample/" + s));
+  run();
+}
+
+function showPhoto(src) {
+  const img = $("photo");
+  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  result = null; render();
+  img.style.display = "block"; $("video").style.display = "none";
+  img.src = src;
+  $("empty").style.display = "none";
+}
+
+function clearAll() {
+  stopLive();
+  const img = $("photo");
+  if (img.src.startsWith("blob:")) URL.revokeObjectURL(img.src);
+  img.removeAttribute("src"); img.style.display = "none";
+  lastBlob = null; lastSample = ""; result = null; newTray();
+  $("empty").style.display = "flex";
+  render();
+}
+
+/* ---------- inference ---------- */
+const params = () => ({ model: $("model").value, conf: $("conf").value, iou: $("iou").value });
+let seq = 0;
+async function run() {
+  if (!lastBlob && !lastSample) return;
+  const my = ++seq, p = params();
+  if (lastSample) p.sample = lastSample;
+  $("busy").classList.add("show"); $("err").textContent = "";
+  try {
+    const r = await fetch(api("/api/predict", p), { method: "POST", body: lastSample ? "" : lastBlob });
+    const j = await r.json();
+    if (my !== seq) return;                 // a newer photo/setting already went out
+    if (!r.ok) throw new Error(j.error || r.status);
+    result = j;
+    render();
+  } catch (e) {
+    if (my === seq) $("err").textContent = "ผิดพลาด: " + e.message;
+  } finally {
+    if (my === seq) $("busy").classList.remove("show");
+  }
+}
+
+/* ---------- live camera (https / localhost only) ---------- */
+async function startLive() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia(
+      { video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
+    const v = $("video");
+    v.srcObject = stream; await v.play();
+    v.style.display = "block"; $("photo").style.display = "none"; $("empty").style.display = "none";
+    live = { stream };
+    lastBlob = null; lastSample = ""; newTray();
+    $("btnLive").classList.add("on"); $("btnLive").textContent = "⏹ หยุด";
+    $("btnShot").textContent = "📸 จับภาพนี้";
+    result = null; render();
+    liveLoop();
+  } catch (e) {
+    $("err").textContent = "เปิดกล้องไม่ได้: " + e.message;
+  }
+}
+
+function stopLive() {
+  if (!live) return;
+  live.stream.getTracks().forEach(t => t.stop());
+  live = null;
+  $("btnLive").classList.remove("on"); $("btnLive").textContent = "🎥 กล้องสด";
+  $("btnShot").textContent = "📷 ถ่ายรูป";
+}
+
+function frameBlob(q) {
+  const v = $("video"), c = document.createElement("canvas");
+  c.width = v.videoWidth; c.height = v.videoHeight;
+  c.getContext("2d").drawImage(v, 0, 0);
+  return new Promise(res => c.toBlob(res, "image/jpeg", q));
+}
+
+async function liveLoop() {
+  if (!live) return;
+  if ($("video").videoWidth) {
+    const blob = await frameBlob(0.8);
+    try {
+      const r = await fetch(api("/api/predict", params()), { method: "POST", body: blob });
+      if (live && r.ok) { result = await r.json(); render(); }
+    } catch (e) { /* drop the frame */ }
+  }
+  if (live) setTimeout(liveLoop, 60);
+}
+
+async function snapLive() {               // freeze the current frame as the tray photo
+  const b = await frameBlob(0.9);
+  stopLive(); lastBlob = b; lastSample = "";
+  showPhoto(URL.createObjectURL(b)); run();
+}
+
+/* ---------- drawing ---------- */
+function shown() { return live ? $("video") : $("photo"); }
+
+function fit() {
+  const el = shown(), st = $("stage");
+  const nw = el.naturalWidth || el.videoWidth, nh = el.naturalHeight || el.videoHeight;
+  if (!nw) return draw();
+  const pad = 6, s = Math.min((st.clientWidth - pad * 2) / nw, (st.clientHeight - pad * 2) / nh);
+  el.style.width = Math.round(nw * s) + "px";
+  el.style.height = Math.round(nh * s) + "px";
+  el.style.maxWidth = el.style.maxHeight = "none";
+  draw();
+}
+
+function draw() {
+  const el = shown(), cv = $("ov");
+  const w = el.clientWidth, h = el.clientHeight, dpr = window.devicePixelRatio || 1;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  cv.style.width = w + "px"; cv.style.height = h + "px";
+  const g = cv.getContext("2d");
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, w, h);
+  if (!result) return;
+  const fs = Math.max(12, Math.min(16, w / 40));
+  g.font = `600 ${fs}px "Leelawadee UI","Noto Sans Thai",sans-serif`;
+  g.lineWidth = Math.max(2, w / 300);
+  for (const b of result.boxes) {
+    const col = COLORS[b.cls % COLORS.length];
+    const x = b.x1 * w, y = b.y1 * h, bw = (b.x2 - b.x1) * w, bh = (b.y2 - b.y1) * h;
+    g.strokeStyle = col; g.strokeRect(x, y, bw, bh);
+    const txt = `${META.thai[b.cls]} ${Math.round(b.conf * 100)}%`;
+    const tw = g.measureText(txt).width + 10, th = fs + 8;
+    const tx = Math.min(Math.max(0, x), w - tw);
+    const ty = y - th >= 0 ? y - th : Math.min(y, h - th);
+    g.fillStyle = col; g.fillRect(tx, ty, tw, th);
+    g.fillStyle = "#000"; g.fillText(txt, tx + 5, ty + fs + 2);
+  }
+}
+
+/* ---------- the bill ---------- */
+function bill() {
+  const det = new Array(META.names.length).fill(0);
+  if (result) result.boxes.forEach(b => det[b.cls]++);
+  const lines = [];
+  det.forEach((d, i) => {
+    const q = Math.max(0, d + adj[i]);
+    if (q || d) lines.push({ i, det: d, q, price: PRICES[META.names[i]] || 0 });
+  });
+  lines.sort((a, b) => b.q - a.q || a.i - b.i);
+  const total = lines.reduce((s, l) => s + l.q * l.price, 0);
+  const n = lines.reduce((s, l) => s + l.q, 0);
+  return { lines, total, n };
+}
+
+function render() {
+  fit();
+  const { lines, total, n } = bill();
+  $("lines").innerHTML = lines.length ? lines.map(l => {
+    const fixed = l.q !== l.det;
+    return `<div class="ln">
+      <span class="sw" style="background:${COLORS[l.i]}"></span>
+      <div class="nm"><div>${META.thai[l.i]}</div>
+        <div class="sub${fixed ? " fix" : ""}">${baht(l.price)} / ชิ้น${fixed ? ` · ระบบนับได้ ${l.det}` : ""}</div></div>
+      <div class="qty"><button data-d="-1" data-i="${l.i}" aria-label="ลด">−</button><b>${l.q}</b>
+        <button data-d="1" data-i="${l.i}" aria-label="เพิ่ม">+</button></div>
+      <span class="amt">${baht(l.q * l.price)}</span></div>`;
+  }).join("") : `<div id="none">${result ? "ไม่เจอขนมในภาพ — ลองถ่ายใหม่ หรือลด conf ในตั้งค่า"
+                                         : "ยังไม่มีสินค้า — ถ่ายรูปถาดก่อน"}</div>`;
+  $("itemsN").textContent = `${n} ชิ้น`;
+  $("grand").textContent = baht(total);
+  $("stats").textContent = result ? `ตรวจ ${result.ms} ms · ${result.boxes.length} กรอบ` + (lastSample ? ` · ${lastSample}` : "") : "";
+  const noPrice = lines.filter(l => l.q && !l.price).map(l => META.thai[l.i]);
+  $("warn").textContent = noPrice.length ? `ยังไม่ได้ตั้งราคา: ${noPrice.join(", ")}` : "";
+  $("pay").disabled = !n || !!live;
+}
+
+$("lines").onclick = e => {
+  const b = e.target.closest("button[data-d]");
+  if (!b) return;
+  const i = +b.dataset.i, det = bill().lines.find(l => l.i === i)?.det || 0;
+  adj[i] = Math.max(-det, adj[i] + +b.dataset.d);
+  render();
+};
+$("add").onchange = e => {
+  if (e.target.value !== "") { adj[+e.target.value]++; render(); }
+  e.target.value = "";
+};
+
+/* ---------- pay ---------- */
+$("pay").onclick = () => {
+  const { lines, total, n } = bill();
+  const now = new Date();
+  $("slip").innerHTML = `
+    <div class="c big">Smart Checkout</div>
+    <div class="c m">for Bakery · demo</div><hr>
+    <div class="r m"><span>เลขที่ #${String(orderNo).padStart(4, "0")}</span>
+      <span>${now.toLocaleString("th-TH", { dateStyle: "short", timeStyle: "short" })}</span></div><hr>
+    ${lines.filter(l => l.q).map(l => `
+      <div class="r"><span>${META.thai[l.i]}</span><span>${baht(l.q * l.price)}</span></div>
+      <div class="r m"><span>&nbsp;&nbsp;${l.q} × ${baht(l.price)}</span></div>`).join("")}
+    <hr><div class="r"><span>จำนวน</span><span>${n} ชิ้น</span></div>
+    <div class="r big"><span>รวม</span><span>${baht(total)}</span></div><hr>
+    <div class="c m">ขอบคุณที่ใช้บริการ</div>`;
+  orderNo++;
+  try { localStorage.setItem("orderNo", orderNo); } catch (e) {}
+  $("mPaid").classList.add("show");
+};
+$("nextCustomer").onclick = () => { $("mPaid").classList.remove("show"); clearAll(); };
+
+/* ---------- settings ---------- */
+let saved = null;
+function openSettings() {
+  saved = params();
+  $("priceRows").innerHTML = META.names.map((n, i) => `
+    <div class="pr"><span class="sw" style="background:${COLORS[i]}"></span>
+      <div><div>${META.thai[i]}</div><div class="en">${n}</div></div>
+      <label class="money"><input type="number" inputmode="decimal" min="0" step="any"
+        data-n="${n}" value="${PRICES[n] || ""}" placeholder="0"><span>฿</span></label></div>`).join("");
+  $("mSettings").classList.add("show");
+}
+$("btnSettings").onclick = openSettings;
+$("setCancel").onclick = () => {
+  $("model").value = saved.model; $("conf").value = saved.conf; $("iou").value = saved.iou;
+  syncLabels(); run();
+  $("mSettings").classList.remove("show");
+};
+$("setSave").onclick = async () => {
+  const body = {};
+  for (const inp of $("priceRows").querySelectorAll("input")) body[inp.dataset.n] = Math.max(0, +inp.value || 0);
+  try {
+    const r = await fetch(api("/api/prices"), { method: "POST", headers: { "Content-Type": "application/json" },
+                                                body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    PRICES = j.prices;
+    $("mSettings").classList.remove("show");
+    render();
+  } catch (e) { alert("บันทึกไม่ได้: " + e.message); }
+};
+
+/* ---------- wiring ---------- */
+$("btnShot").onclick = () => live ? snapLive() : $("fShot").click();
+$("btnUpload").onclick = () => $("fUpload").click();
+$("btnSample").onclick = useSample;
+$("btnLive").onclick = () => live ? stopLive() : startLive();
+$("fShot").onchange = e => { useFile(e.target.files[0]); e.target.value = ""; };
+$("fUpload").onchange = e => { useFile(e.target.files[0]); e.target.value = ""; };
+
+let t;
+for (const id of ["conf", "iou"]) $(id).oninput = () => { syncLabels(); clearTimeout(t); t = setTimeout(run, 200); };
+$("model").onchange = run;
+
+$("photo").onload = fit;
+new ResizeObserver(fit).observe($("stage"));
+
+const st = $("stage");
+st.addEventListener("dragover", e => { e.preventDefault(); st.classList.add("drag"); });
+st.addEventListener("dragleave", () => st.classList.remove("drag"));
+st.addEventListener("drop", e => { e.preventDefault(); st.classList.remove("drag"); useFile(e.dataTransfer.files[0]); });
+window.addEventListener("paste", e => {
+  const f = [...e.clipboardData.files].find(f => f.type.startsWith("image/"));
+  if (f) useFile(f);
+});
+
+init().catch(e => { $("err").textContent = "โหลดไม่ได้: " + e.message; });
+</script>
+</body>
+</html>

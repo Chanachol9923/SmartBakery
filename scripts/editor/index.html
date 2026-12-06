@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#13151a">
+<title>แก้ label · Bakery Tray</title>
+<style>
+  :root{
+    --bg:#13151a; --panel:#1c1f27; --line:#2c313d; --fg:#e8eaf0;
+    --muted:#9aa3b2; --accent:#4f9cf9; --warn:#f2b705; --ok:#2ea86a; --danger:#e4572e;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{font-family:"Leelawadee UI","Noto Sans Thai",Segoe UI,system-ui,sans-serif;
+       background:var(--bg);color:var(--fg);overflow:hidden;
+       height:100vh;height:100dvh;
+       display:grid;grid-template-columns:270px minmax(0,1fr) 250px}
+  button{font:inherit;border:1px solid var(--line);background:#262b36;color:var(--fg);
+         padding:6px 12px;border-radius:8px;cursor:pointer;font-size:13px;
+         touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  button:hover{background:#313846}
+  button:active{filter:brightness(1.15)}
+  button.pri{background:var(--accent);border-color:var(--accent);color:#06101f;font-weight:600}
+  button.danger{color:#ffb4a3;border-color:#5a2c25}
+  button:disabled{opacity:.4;cursor:default}
+  kbd{background:#2a2f3a;border:1px solid #3a4150;border-radius:4px;padding:0 5px;font:inherit;font-size:11px}
+
+  /* ---------- file list ---------- */
+  #list{display:flex;flex-direction:column;min-height:0;background:var(--panel);
+        border-right:1px solid var(--line)}
+  #listHead{padding:10px 12px;border-bottom:1px solid var(--line);font-size:13px}
+  #listTop{display:flex;align-items:center;gap:8px}
+  #listTop b{flex:1}
+  #me{margin-top:4px;font-size:12px;color:var(--accent);cursor:pointer}
+  #filter{width:100%;margin-top:8px;padding:7px 9px;border-radius:8px;border:1px solid var(--line);
+          background:#11131a;color:var(--fg);font:inherit;font-size:14px}
+  #files{overflow:auto;flex:1;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .row{padding:7px 12px;border-bottom:1px solid #22262f;cursor:pointer;font-size:12px;
+       display:flex;gap:8px;align-items:center}
+  .row:hover{background:#232833}
+  .row.sel{background:#2c3444;border-left:3px solid var(--accent);padding-left:9px}
+  .row .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dot{width:8px;height:8px;border-radius:50%;flex:none;background:#444b58}
+  .dot.flag{background:var(--warn)} .dot.done{background:var(--ok)}
+  .cnt{color:var(--muted);font-variant-numeric:tabular-nums}
+  .who{color:var(--ok);font-size:10.5px;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+  /* ---------- main ---------- */
+  #main{display:flex;flex-direction:column;min-width:0;min-height:0;height:100vh;height:100dvh}
+  #bar{padding:8px 12px;border-bottom:1px solid var(--line);display:flex;gap:10px;
+       align-items:center;background:var(--panel);font-size:13px;flex:none}
+  #titlebox{min-width:0;flex:1;display:flex;flex-direction:column;gap:1px}
+  #title{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #warn{font-size:12px;color:var(--warn);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #warn:empty{display:none}
+  #count{color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+  #saved{color:var(--ok);font-size:12px;opacity:0;transition:opacity .25s;white-space:nowrap}
+  #saved.show{opacity:1}
+  .navbtns{display:flex;gap:8px}
+
+  /* the image is sized in JS (see fit() in app.js) - percentage heights on a
+     replaced element inside a flex item do not resolve reliably across browsers */
+  #stage{flex:1;min-height:0;position:relative;overflow:hidden;display:flex;
+         align-items:center;justify-content:center;background:#0d0f13;
+         -webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  #wrap{position:relative;line-height:0}
+  #img{display:block;pointer-events:none;-webkit-user-drag:none}
+  /* touch-action:none hands every finger movement to our code instead of the
+     browser's scroll/zoom - that is what makes dragging feel direct */
+  #ov{position:absolute;left:0;top:0;touch-action:none;cursor:crosshair}
+
+  /* ---------- class panel (desktop) ---------- */
+  #side{display:flex;flex-direction:column;min-height:0;background:var(--panel);
+        border-left:1px solid var(--line)}
+  #side h3{margin:0;padding:10px 12px;font-size:13px;border-bottom:1px solid var(--line);color:var(--muted)}
+  #classes{overflow:auto}
+  .cls{padding:7px 12px;font-size:13px;cursor:pointer;display:flex;gap:9px;align-items:center;
+       border-bottom:1px solid #22262f}
+  .cls:hover{background:#232833}
+  .cls.on{background:#2c3444;box-shadow:inset 3px 0 0 var(--accent)}
+  .sw{width:14px;height:14px;border-radius:3px;flex:none}
+  .key{color:var(--muted);font-variant-numeric:tabular-nums;width:14px}
+  .th{color:var(--muted);font-size:11px}
+  #sideActions{padding:10px 12px;border-top:1px solid var(--line)}
+  #sideActions button{width:100%}
+  #help{padding:10px 12px;font-size:11.5px;color:var(--muted);line-height:1.75;border-top:1px solid var(--line)}
+
+  /* ---------- phone-only pieces ---------- */
+  .mob{display:none}
+  #chips{gap:8px;overflow-x:auto;padding:8px 10px 2px;flex:none;scrollbar-width:none;
+         background:var(--panel);border-top:1px solid var(--line)}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;display:flex;align-items:center;gap:7px;padding:9px 13px;border-radius:999px;
+        border:1.5px solid var(--line);background:#20242e;font-size:13.5px;white-space:nowrap}
+  .chip .sw{width:12px;height:12px;border-radius:50%}
+  .chip.on{background:#2c3444;border-color:var(--chip)}
+  #tools{gap:8px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));flex:none;
+         background:var(--panel)}
+  #tools button{flex:1;height:50px;font-size:15px;border-radius:12px}
+  #tools button.pri{flex:1.6}
+  #backdrop{display:none}
+
+  /* phone layout: narrow screens, plus phones held sideways - those are often
+     844-932px wide, so width alone would hand them the 3-column desktop view */
+  @media (max-width: 899px), (pointer: coarse) and (max-height: 520px){
+    body{grid-template-columns:minmax(0,1fr)}
+    #side,.desk{display:none}
+    .mob{display:flex}
+    #bar{padding:6px 8px;gap:8px;padding-top:calc(6px + env(safe-area-inset-top))}
+    #menu{width:44px;height:44px;padding:0;font-size:20px;flex:none}
+    #title{font-size:15px}
+    #list{position:fixed;top:0;bottom:0;left:0;width:min(86vw,340px);z-index:30;
+          transform:translateX(-102%);transition:transform .22s ease;
+          box-shadow:8px 0 30px rgba(0,0,0,.45);padding-top:env(safe-area-inset-top)}
+    body.drawer #list{transform:none}
+    body.drawer #backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20}
+    #closeList{width:40px;height:40px;padding:0;font-size:18px}
+    .row{padding:12px 14px;font-size:14px}
+    .dot{width:10px;height:10px}
+    #filter{font-size:16px}   /* 16px stops iOS from zooming the page on focus */
+  }
+
+  /* phone held sideways: height is the scarce axis, so the class chips and the
+     buttons move into a rail on the right and the photo gets the full height */
+  @media (orientation: landscape) and (max-height: 520px){
+    #main{display:grid;grid-template-columns:minmax(0,1fr) 176px;
+          grid-template-rows:auto minmax(0,1fr) auto}
+    #bar{grid-column:1 / -1;padding-top:4px;padding-bottom:4px}
+    #menu{width:38px;height:38px;font-size:18px}
+    #title{font-size:14px}
+    #stage{grid-column:1;grid-row:2 / 4;padding-left:env(safe-area-inset-left)}
+    #chips{grid-column:2;grid-row:2;flex-direction:column;overflow-x:hidden;overflow-y:auto;
+           border-top:0;border-left:1px solid var(--line);padding:6px;gap:5px}
+    .chip{padding:7px 10px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis}
+    #tools{grid-column:2;grid-row:3;display:grid;grid-template-columns:1fr 1fr;gap:6px;
+           padding:6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) 6px;
+           border-left:1px solid var(--line)}
+    #tools button{height:40px;font-size:14px;border-radius:10px}
+    #tools [data-act="done"]{order:-1;grid-column:span 2}
+    #tools [data-act="del"]{order:3;grid-column:span 2}
+  }
+</style>
+</head>
+<body>
+  <aside id="list">
+    <div id="listHead">
+      <div id="listTop"><b id="progress">—</b><button id="closeList" class="mob" aria-label="ปิด">✕</button></div>
+      <div id="me" title="แตะเพื่อเปลี่ยนชื่อ">—</div>
+      <input id="filter" placeholder="กรอง: ชื่อไฟล์ / flag / done / todo" autocomplete="off">
+    </div>
+    <div id="files"></div>
+  </aside>
+  <div id="backdrop"></div>
+
+  <main id="main">
+    <header id="bar">
+      <button id="menu" class="mob" aria-label="รายการภาพ">☰</button>
+      <div id="titlebox"><b id="title">—</b><span id="warn"></span></div>
+      <span id="count"></span>
+      <span id="saved">✓ บันทึกแล้ว</span>
+      <div class="navbtns desk">
+        <button data-act="prev">← ก่อนหน้า</button>
+        <button data-act="next">ถัดไป →</button>
+        <button data-act="done" class="pri">ตรวจแล้ว ถัดไป</button>
+      </div>
+    </header>
+
+    <div id="stage"><div id="wrap"><img id="img" alt=""><canvas id="ov"></canvas></div></div>
+
+    <div id="chips" class="mob"></div>
+    <nav id="tools" class="mob">
+      <button data-act="prev" aria-label="ภาพก่อนหน้า">◀</button>
+      <button data-act="del" class="danger">ลบกล่อง</button>
+      <button data-act="done" class="pri">✓ ตรวจแล้ว</button>
+      <button data-act="next" aria-label="ภาพถัดไป">▶</button>
+    </nav>
+  </main>
+
+  <aside id="side">
+    <h3>คลาส — เลือกก่อนวาด หรือกด 0–9 เปลี่ยนกล่องที่เลือก</h3>
+    <div id="classes"></div>
+    <div id="sideActions"><button data-act="del" class="danger">ลบกล่องที่เลือก (Del)</button></div>
+    <div id="help">
+      <div><kbd>ลากบนที่ว่าง</kbd> วาดกล่องใหม่ ด้วยคลาสที่เลือกอยู่</div>
+      <div><kbd>คลิกกล่อง</kbd> เลือก · <kbd>ลากมุม</kbd> ปรับขนาด · <kbd>ลากกลาง</kbd> ย้าย</div>
+      <div><kbd>0</kbd>–<kbd>9</kbd> เปลี่ยนคลาส · <kbd>Del</kbd> ลบ · <kbd>Esc</kbd> ยกเลิกเลือก</div>
+      <div><kbd>←</kbd> <kbd>→</kbd> เปลี่ยนภาพ · <kbd>Enter</kbd> ตรวจแล้ว</div>
+      <div style="margin-top:8px">บันทึกลง <code>dataset_v2/labels/</code> ทันทีทุกการแก้</div>
+    </div>
+  </aside>
+<script src="app.js"></script>
+</body>
+</html>
